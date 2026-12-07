@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Ночная Охота — прототип</title>
+<meta name="claude:search" content="Прототип мобильной игры-выживания в жанре survivor-like: герой сам стреляет, игрок только уворачивается от волн монстров, собирает опыт и выбирает улучшения. Тёмная неоновая графика, босс, экран второго шанса за Telegram Stars и таблица лидеров чата. Похоже на Vampire Survivors-подобные игры.">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none}
+  html,body{height:100%;background:#07060f;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff}
+  #wrap{position:relative;width:100%;height:100%;max-width:480px;margin:0 auto;overflow:hidden}
+  canvas{display:block;width:100%;height:100%;touch-action:none}
+  .hud{position:absolute;left:0;right:0;top:0;padding:10px 12px;pointer-events:none}
+  .xpbar{height:10px;border-radius:6px;background:#1d1a33;overflow:hidden;border:1px solid #2e2950}
+  .xpfill{height:100%;width:0;background:linear-gradient(90deg,#39d0ff,#7b5cff);transition:width .15s}
+  .row{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-weight:700;font-size:15px;text-shadow:0 2px 4px #000}
+  .pill{background:#0009;border-radius:20px;padding:4px 10px}
+  .overlay{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:#07060fd9;padding:24px;text-align:center}
+  .overlay.show{display:flex}
+  h1{font-size:40px;letter-spacing:2px;background:linear-gradient(180deg,#fff,#9b8cff);-webkit-background-clip:text;color:transparent;margin-bottom:6px}
+  h2{font-size:26px;margin-bottom:16px}
+  .sub{color:#a9a3d6;margin-bottom:20px;font-size:14px}
+  .btn{pointer-events:auto;border:0;border-radius:16px;padding:15px 22px;font-size:17px;font-weight:800;color:#fff;cursor:pointer;width:100%;max-width:320px;margin:6px 0;box-shadow:0 4px 0 #0006}
+  .play{background:linear-gradient(180deg,#7b5cff,#5a3be0)}
+  .star{background:linear-gradient(180deg,#ffc83d,#f39a00);color:#3a2300}
+  .ad{background:#2a2550}
+  .ghost{background:transparent;color:#a9a3d6;box-shadow:none}
+  .heroes{display:flex;gap:10px;margin:8px 0 18px}
+  .hero{width:86px;padding:10px 4px;border-radius:14px;background:#17142b;border:2px solid #2e2950;font-size:12px}
+  .hero.sel{border-color:#7b5cff;background:#221c48}
+  .hero .ic{font-size:34px;display:block;margin-bottom:4px}
+  .hero .lock{color:#ffc83d;font-weight:800}
+  .board{width:100%;max-width:320px;background:#17142b;border-radius:14px;padding:10px 14px;margin-top:14px;text-align:left;font-size:13px}
+  .board b{color:#ffc83d}
+  .board div{display:flex;justify-content:space-between;padding:3px 0;color:#cfcaf5}
+  .cards{display:flex;flex-direction:column;gap:10px;width:100%;max-width:340px}
+  .card{pointer-events:auto;display:flex;gap:12px;align-items:center;text-align:left;background:#17142b;border:2px solid #3a3366;border-radius:16px;padding:12px 14px;cursor:pointer}
+  .card.hl{border-color:#39d0ff;background:#1b2a48;transform:scale(1.03)}
+  .card .ic{font-size:34px}
+  .card b{display:block;font-size:16px}
+  .card span{color:#a9a3d6;font-size:13px}
+  .stats{color:#cfcaf5;margin-bottom:18px;line-height:1.6}
+  .toast{position:absolute;left:50%;top:90px;transform:translateX(-50%);background:#ffc83d;color:#3a2300;font-weight:800;padding:8px 14px;border-radius:12px;opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap}
+  .toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c"></canvas>
+  <div class="hud" id="hud">
+    <div class="xpbar"><div class="xpfill" id="xp"></div></div>
+    <div class="row"><span class="pill" id="lvl">Ур. 1</span><span class="pill" id="time">00:00</span><span class="pill" id="kills">💀 0</span></div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <div class="overlay show" id="menu">
+    <h1>НОЧНАЯ ОХОТА</h1>
+    <div class="sub">Уворачивайся. Герой стреляет сам.</div>
+    <div class="heroes">
+      <div class="hero sel"><span class="ic">🧙</span>Маг<br>бесплатно</div>
+      <div class="hero"><span class="ic">🥷</span>Ниндзя<br><span class="lock">⭐ 150</span></div>
+      <div class="hero"><span class="ic">🤖</span>Робот<br><span class="lock">⭐ 300</span></div>
+    </div>
+    <button class="btn play" id="playBtn">▶ ИГРАТЬ</button>
+    <button class="btn ad">🏆 Забег дня с чатом</button>
+    <div class="board">
+      <div><span>🥇 Дима</span><b>14:32</b></div>
+      <div><span>🥈 Аня</span><b>11:05</b></div>
+      <div><span>🥉 Ты</span><b>08:47</b></div>
+      <div style="color:#7d77aa"><span>Чат «Пацаны» · сегодня</span><span>12 игроков</span></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="lvlup">
+    <h2>⬆ Новый уровень!</h2>
+    <div class="cards" id="cards"></div>
+  </div>
+
+  <div class="overlay" id="dead">
+    <h2>💀 Тебя одолели</h2>
+    <div class="stats" id="deadStats"></div>
+    <button class="btn star" id="revStar">⭐ Продолжить — 25 Stars</button>
+    <button class="btn ad" id="revAd">📺 Продолжить за рекламу</button>
+    <button class="btn play" id="share">📣 Бросить вызов чату</button>
+    <button class="btn ghost" id="toMenu">В меню</button>
+  </div>
+</div>
+<script>
+const DEMO = /demo/.test(location.search);
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W, H, DPR;
+function resize(){ DPR = Math.min(devicePixelRatio||1, 2); W = cv.clientWidth; H = cv.clientHeight; cv.width = W*DPR; cv.height = H*DPR; ctx.setTransform(DPR,0,0,DPR,0,0); }
+addEventListener('resize', resize); resize();
+
+const $ = id => document.getElementById(id);
+const rnd = (a,b) => a + Math.random()*(b-a);
+const dist2 = (a,b) => (a.x-b.x)**2 + (a.y-b.y)**2;
+
+let state = 'menu', P, enemies, bullets, gems, parts, texts, t, kills, spawnT, shootT, level, xp, xpNeed, bossDone, revived, shake;
+
+function reset(){
+  P = {x:0,y:0,r:14,hp:100,maxhp:100,spd:150,dmg:12,rate:0.55,multi:1,orbit:0,orbitA:0,magnet:70,inv:0,face:1};
+  enemies=[];bullets=[];gems=[];parts=[];texts=[];
+  t=0;kills=0;spawnT=0;shootT=0;level=1;xp=0;xpNeed=6;bossDone=false;revived=false;shake=0;
+}
+
+const UPG = [
+  {id:'dmg', ic:'🔥', n:'Огненные снаряды', d:'+35% урона', f:()=>P.dmg*=1.35},
+  {id:'rate',ic:'⚡', n:'Быстрые руки', d:'Стрельба на 25% чаще', f:()=>P.rate*=0.75},
+  {id:'multi',ic:'🔱',n:'Мультивыстрел', d:'+1 снаряд', f:()=>P.multi++},
+  {id:'orbit',ic:'🌀',n:'Кружащие клинки', d:'+1 клинок вокруг героя', f:()=>P.orbit++},
+  {id:'spd', ic:'👟', n:'Ботинки ветра', d:'+15% скорости', f:()=>P.spd*=1.15},
+  {id:'hp',  ic:'❤️', n:'Крепкое сердце', d:'+30 к здоровью, лечение', f:()=>{P.maxhp+=30;P.hp=P.maxhp}},
+  {id:'mag', ic:'🧲', n:'Магнит', d:'Опыт притягивается издалека', f:()=>P.magnet*=1.6},
+];
+
+const ET = {
+  slime:{r:13,hp:20,spd:55,col:'#5ee07a',dmg:10,xp:1},
+  bat:  {r:10,hp:12,spd:105,col:'#c46bff',dmg:8,xp:1},
+  brute:{r:22,hp:90,spd:40,col:'#ff5d5d',dmg:20,xp:4},
+  boss: {r:46,hp:1500,spd:48,col:'#ff2d6f',dmg:35,xp:40},
+};
+function spawn(type){
+  const a = rnd(0,Math.PI*2), R = Math.max(W,H)*0.65;
+  const e = Object.assign({type,x:P.x+Math.cos(a)*R,y:P.y+Math.sin(a)*R,hit:0,wob:rnd(0,6)}, ET[type]);
+  e.hp *= 1 + t/90; e.maxhp = e.hp; enemies.push(e);
+  if(type==='boss') toast('⚠ БОСС: Повелитель тьмы');
+}
+
+// ---------- input ----------
+const joy = {on:false,sx:0,sy:0,x:0,y:0}; const keys = {};
+cv.addEventListener('pointerdown',e=>{joy.on=true;joy.sx=joy.x=e.offsetX;joy.sy=joy.y=e.offsetY});
+cv.addEventListener('pointermove',e=>{if(joy.on){joy.x=e.offsetX;joy.y=e.offsetY}});
+addEventListener('pointerup',()=>joy.on=false);
+addEventListener('keydown',e=>keys[e.key.toLowerCase()]=1);
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=0);
+
+function inputDir(){
+  let dx=0,dy=0;
+  if(DEMO) return botDir();
+  if(keys.a||keys.arrowleft)dx--; if(keys.d||keys.arrowright)dx++;
+  if(keys.w||keys.arrowup)dy--; if(keys.s||keys.arrowdown)dy++;
+  if(joy.on){const jx=joy.x-joy.sx,jy=joy.y-joy.sy,l=Math.hypot(jx,jy);if(l>6){dx=jx/Math.max(l,40);dy=jy/Math.max(l,40)}}
+  const l=Math.hypot(dx,dy); return l>1?{x:dx/l,y:dy/l}:{x:dx,y:dy};
+}
+// simple bot for demo video: flee enemies, drift toward gems, circle
+function botDir(){
+  let fx=0,fy=0;
+  for(const e of enemies){const dx=P.x-e.x,dy=P.y-e.y,d=Math.hypot(dx,dy)+1;const w=(e.type==='boss'?5000:1500)/(d*d);fx+=dx/d*w;fy+=dy/d*w}
+  let g=null,gd=1e9;for(const o of gems){const d=dist2(o,P);if(d<gd){gd=d;g=o}}
+  if(g&&gd<260*260){const d=Math.sqrt(gd)+1;fx+=(g.x-P.x)/d*0.9;fy+=(g.y-P.y)/d*0.9}
+  fx+=Math.cos(t*0.7)*0.35;fy+=Math.sin(t*0.7)*0.35;
+  const l=Math.hypot(fx,fy)||1;return {x:fx/l,y:fy/l};
+}
+
+// ---------- loop ----------
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(0.033,(now-last)/1000);last=now;
+  if(state==='play') update(dt);
+  draw(); requestAnimationFrame(frame);
+}
+function update(dt){
+  t+=dt;
+  // spawn
+  spawnT-=dt;
+  const rate = Math.max(0.1, 0.55 - t*0.01);
+  if(spawnT<=0){spawnT=rate;const n=1+Math.floor(t/25);
+    for(let i=0;i<n;i++){const r=Math.random();spawn(t>20&&r<0.12?'brute':t>8&&r<0.45?'bat':'slime')}}
+  if(DEMO&&!revived&&t>30){P.hp=0;die();return}
+  if(!bossDone&&t>(DEMO?38:60)){bossDone=true;spawn('boss')}
+  // move player
+  const d=inputDir(); P.x+=d.x*P.spd*dt;P.y+=d.y*P.spd*dt; if(d.x)P.face=Math.sign(d.x);
+  P.inv=Math.max(0,P.inv-dt);
+  // shoot
+  shootT-=dt;
+  if(shootT<=0&&enemies.length){shootT=P.rate;
+    const sorted=enemies.slice().sort((a,b)=>dist2(a,P)-dist2(b,P));
+    for(let i=0;i<P.multi;i++){const e=sorted[i%sorted.length];const a=Math.atan2(e.y-P.y,e.x-P.x)+(i>=sorted.length?rnd(-.2,.2):0);
+      bullets.push({x:P.x,y:P.y,vx:Math.cos(a)*460,vy:Math.sin(a)*460,life:1.2})}}
+  for(const b of bullets){b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;
+    for(const e of enemies){if(e.hp>0&&dist2(b,e)<(e.r+5)**2){hurt(e,P.dmg);b.life=0;break}}}
+  bullets=bullets.filter(b=>b.life>0);
+  // orbit blades
+  P.orbitA+=dt*3.4;
+  for(let i=0;i<P.orbit;i++){const a=P.orbitA+i*Math.PI*2/P.orbit;const o={x:P.x+Math.cos(a)*62,y:P.y+Math.sin(a)*62};
+    for(const e of enemies){if(e.hp>0&&dist2(o,e)<(e.r+12)**2&&e.hit<=0.0){hurt(e,P.dmg*0.8);e.hit=0.25}}}
+  // enemies
+  for(const e of enemies){const dx=P.x-e.x,dy=P.y-e.y,l=Math.hypot(dx,dy)||1;
+    e.x+=dx/l*e.spd*dt;e.y+=dy/l*e.spd*dt;e.hit=Math.max(0,e.hit-dt);e.wob+=dt*6;
+    if(l<e.r+P.r&&P.inv<=0){P.hp-=e.dmg;P.inv=0.6;shake=8;burst(P.x,P.y,'#fff',6);if(P.hp<=0)die()}}
+  // separation
+  for(let i=0;i<enemies.length;i++)for(let j=i+1;j<Math.min(enemies.length,i+12);j++){const a=enemies[i],b=enemies[j];
+    const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),m=a.r+b.r;if(d>0&&d<m){const p=(m-d)/2/d;a.x-=dx*p;a.y-=dy*p;b.x+=dx*p;b.y+=dy*p}}
+  enemies=enemies.filter(e=>{if(e.hp<=0){kills++;for(let k=0;k<Math.ceil(e.xp/4)+ (e.xp>=4?2:0);k++)gems.push({x:e.x+rnd(-10,10),y:e.y+rnd(-10,10),v:Math.max(1,Math.round(e.xp/2))});
+      if(e.type==='boss'){toast('👑 Босс повержен! +💎 сундук');for(let k=0;k<20;k++)gems.push({x:e.x+rnd(-40,40),y:e.y+rnd(-40,40),v:2})}
+      return false}return dist2(e,P)<2000*2000});
+  // gems
+  for(const g of gems){const d=Math.sqrt(dist2(g,P));if(d<P.magnet){g.x+=(P.x-g.x)/d*420*dt;g.y+=(P.y-g.y)/d*420*dt}
+    if(d<P.r+6){g.dead=1;xp+=g.v;if(xp>=xpNeed){xp-=xpNeed;xpNeed=Math.round(xpNeed*1.35+3);level++;levelUp()}}}
+  gems=gems.filter(g=>!g.dead);
+  for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=0.92;p.vy*=0.92;p.life-=dt}
+  parts=parts.filter(p=>p.life>0);
+  for(const x of texts){x.y-=40*dt;x.life-=dt} texts=texts.filter(x=>x.life>0);
+  shake=Math.max(0,shake-dt*30);
+  hud();
+}
+function hurt(e,dmg){e.hp-=dmg;e.flash=0.08;texts.push({x:e.x+rnd(-6,6),y:e.y-e.r,s:Math.round(dmg),life:0.6});burst(e.x,e.y,e.col,3)}
+function burst(x,y,col,n){for(let i=0;i<n;i++){const a=rnd(0,7),s=rnd(60,220);parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:rnd(.2,.5),col})}}
+
+// ---------- drawing ----------
+function draw(){
+  ctx.fillStyle='#0c0a1a';ctx.fillRect(0,0,W,H);
+  if(!P) {reset()}
+  const cx=W/2-P.x+rnd(-shake,shake), cy=H/2-P.y+rnd(-shake,shake);
+  // ground tiles
+  const S=64;ctx.save();ctx.translate(cx,cy);
+  const x0=Math.floor((P.x-W/2)/S)-1,y0=Math.floor((P.y-H/2)/S)-1;
+  for(let i=x0;i<x0+W/S+3;i++)for(let j=y0;j<y0+H/S+3;j++){
+    const h=(i*73856093^j*19349663)>>>0;ctx.fillStyle=(i+j)%2?'#121027':'#100e22';ctx.fillRect(i*S,j*S,S,S);
+    if(h%11===0){ctx.fillStyle='#1d1940';ctx.beginPath();ctx.arc(i*S+h%40+10,j*S+(h>>4)%40+10,3,0,7);ctx.fill()}
+    if(h%37===0){ctx.font='18px serif';ctx.globalAlpha=.35;ctx.fillText('🪦',i*S+20,j*S+40);ctx.globalAlpha=1}}
+  // gems
+  for(const g of gems){ctx.fillStyle=g.v>1?'#ff9df5':'#39d0ff';ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=10;
+    ctx.beginPath();ctx.moveTo(g.x,g.y-6);ctx.lineTo(g.x+5,g.y);ctx.lineTo(g.x,g.y+6);ctx.lineTo(g.x-5,g.y);ctx.fill()}
+  ctx.shadowBlur=0;
+  // enemies
+  for(const e of enemies){
+    const sq=1+Math.sin(e.wob)*0.08;
+    ctx.fillStyle='#0006';ctx.beginPath();ctx.ellipse(e.x,e.y+e.r*0.9,e.r,e.r*0.35,0,0,7);ctx.fill();
+    ctx.fillStyle=e.flash>0?'#fff':e.col;e.flash=Math.max(0,(e.flash||0)-0.016);
+    ctx.beginPath();
+    if(e.type==='bat'){ctx.ellipse(e.x,e.y,e.r*1.9*sq,e.r*0.8,0,0,7)}else{ctx.ellipse(e.x,e.y,e.r*sq,e.r/sq,0,0,7)}
+    ctx.fill();
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(e.x-e.r*.35,e.y-e.r*.2,e.r*.22,0,7);ctx.arc(e.x+e.r*.35,e.y-e.r*.2,e.r*.22,0,7);ctx.fill();
+    ctx.fillStyle='#000';ctx.beginPath();ctx.arc(e.x-e.r*.3,e.y-e.r*.15,e.r*.1,0,7);ctx.arc(e.x+e.r*.4,e.y-e.r*.15,e.r*.1,0,7);ctx.fill();
+    if(e.type==='boss'){ctx.fillStyle='#fff';ctx.font='34px serif';ctx.textAlign='center';ctx.fillText('👑',e.x,e.y-e.r-4);
+      ctx.fillStyle='#000a';ctx.fillRect(e.x-50,e.y+e.r+8,100,7);ctx.fillStyle='#ff2d6f';ctx.fillRect(e.x-50,e.y+e.r+8,100*e.hp/e.maxhp,7)}
+  }
+  // bullets
+  for(const b of bullets){ctx.fillStyle='#ffe27a';ctx.shadowColor='#ffb200';ctx.shadowBlur=14;ctx.beginPath();ctx.arc(b.x,b.y,5,0,7);ctx.fill()}
+  // orbit
+  for(let i=0;i<P.orbit;i++){const a=P.orbitA+i*Math.PI*2/P.orbit;const ox=P.x+Math.cos(a)*62,oy=P.y+Math.sin(a)*62;
+    ctx.save();ctx.translate(ox,oy);ctx.rotate(a*3);ctx.fillStyle='#9ff3ff';ctx.shadowColor='#39d0ff';ctx.shadowBlur=16;
+    ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(5,0);ctx.lineTo(0,13);ctx.lineTo(-5,0);ctx.fill();ctx.restore()}
+  ctx.shadowBlur=0;
+  // player
+  ctx.fillStyle='#0007';ctx.beginPath();ctx.ellipse(P.x,P.y+16,14,5,0,0,7);ctx.fill();
+  ctx.fillStyle='#7b5cff33';ctx.beginPath();ctx.arc(P.x,P.y,26+Math.sin(t*5)*2,0,7);ctx.fill();
+  if(!(P.inv>0&&Math.floor(t*20)%2)){ctx.fillStyle='#fff';ctx.font='34px serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.save();ctx.translate(P.x,P.y);ctx.scale(-P.face,1);ctx.fillText('🧙',0,0);ctx.restore()}
+  // hp bar
+  ctx.fillStyle='#000a';ctx.fillRect(P.x-20,P.y+22,40,5);ctx.fillStyle='#ff4d6d';ctx.fillRect(P.x-20,P.y+22,40*Math.max(0,P.hp)/P.maxhp,5);
+  // particles + texts
+  for(const p of parts){ctx.globalAlpha=Math.min(1,p.life*3);ctx.fillStyle=p.col;ctx.fillRect(p.x-2,p.y-2,4,4)}
+  ctx.globalAlpha=1;ctx.font='bold 14px system-ui';ctx.textAlign='center';
+  for(const x of texts){ctx.globalAlpha=Math.min(1,x.life*2);ctx.fillStyle='#fff';ctx.strokeStyle='#000';ctx.lineWidth=3;ctx.strokeText(x.s,x.x,x.y);ctx.fillText(x.s,x.x,x.y)}
+  ctx.globalAlpha=1;ctx.restore();
+  // vignette
+  const g=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*0.3,W/2,H/2,Math.max(W,H)*0.7);g.addColorStop(0,'#0000');g.addColorStop(1,'#000c');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  // joystick
+  if(joy.on&&state==='play'&&!DEMO){ctx.strokeStyle='#fff5';ctx.lineWidth=3;ctx.beginPath();ctx.arc(joy.sx,joy.sy,44,0,7);ctx.stroke();
+    const jx=joy.x-joy.sx,jy=joy.y-joy.sy,l=Math.min(44,Math.hypot(jx,jy)),a=Math.atan2(jy,jx);
+    ctx.fillStyle='#fff8';ctx.beginPath();ctx.arc(joy.sx+Math.cos(a)*l,joy.sy+Math.sin(a)*l,20,0,7);ctx.fill()}
+}
+function hud(){
+  $('xp').style.width=(xp/xpNeed*100)+'%';$('lvl').textContent='Ур. '+level;
+  $('time').textContent=fmt(t);$('kills').textContent='💀 '+kills;
+}
+const fmt=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0');
+function toast(s){const el=$('toast');el.textContent=s;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),2200)}
+
+// ---------- screens ----------
+function levelUp(){
+  state='lvlup';const pool=UPG.slice().sort(()=>Math.random()-.5).slice(0,3);
+  const box=$('cards');box.innerHTML='';
+  pool.forEach(u=>{const c=document.createElement('div');c.className='card';c.innerHTML=`<div class="ic">${u.ic}</div><div><b>${u.n}</b><span>${u.d}</span></div>`;
+    c.onclick=()=>{u.f();$('lvlup').classList.remove('show');state='play';last=performance.now()};box.appendChild(c)});
+  $('lvlup').classList.add('show');
+  if(DEMO){const pref=['orbit','multi','dmg','rate'];let i=pool.findIndex(u=>pref.includes(u.id));if(i<0)i=0;
+    setTimeout(()=>box.children[i].classList.add('hl'),500);setTimeout(()=>box.children[i].click(),1100)}
+}
+function die(){
+  state='dead';$('deadStats').innerHTML=`⏱ Продержался: <b>${fmt(t)}</b><br>💀 Убито: <b>${kills}</b> · Ур. <b>${level}</b><br><span style="color:#ffc83d">До 2-го места в чате: 2:18</span>`;
+  $('dead').classList.add('show');
+  if(DEMO){setTimeout(()=>{$('revStar').style.transform='scale(1.06)'},900);setTimeout(()=>$('revStar').click(),1900)}
+}
+function revive(){revived=true;P.hp=P.maxhp;P.inv=2;enemies=enemies.filter(e=>dist2(e,P)>220*220||e.type==='boss');$('dead').classList.remove('show');state='play';last=performance.now();toast('✨ Второй шанс!')}
+$('revStar').onclick=revive;$('revAd').onclick=revive;
+$('share').onclick=()=>toast('📣 Вызов отправлен в чат!');
+$('toMenu').onclick=()=>{$('dead').classList.remove('show');$('menu').classList.add('show');state='menu'};
+$('playBtn').onclick=()=>{reset();$('menu').classList.remove('show');state='play';last=performance.now()};
+reset();requestAnimationFrame(frame);
+if(DEMO){setTimeout(()=>{$('playBtn').style.transform='scale(1.06)'},1200);setTimeout(()=>$('playBtn').click(),2000)}
+// Telegram Mini App hook (works when opened inside Telegram)
+if(window.Telegram&&Telegram.WebApp){Telegram.WebApp.ready();Telegram.WebApp.expand()}
+</script>
+</body>
+</html>
