@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Ночная Охота — прототип</title>
 <meta name="claude:search" content="Прототип мобильной игры-выживания в жанре survivor-like: герой сам стреляет, игрок только уворачивается от волн монстров, собирает опыт и выбирает улучшения. Тёмная неоновая графика, босс, экран второго шанса за Telegram Stars и таблица лидеров чата. Похоже на Vampire Survivors-подобные игры.">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none}
   html,body{height:100%;background:#07060f;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff}
@@ -188,7 +189,7 @@ function update(dt){
   // enemies
   for(const e of enemies){const dx=P.x-e.x,dy=P.y-e.y,l=Math.hypot(dx,dy)||1;
     e.x+=dx/l*e.spd*dt;e.y+=dy/l*e.spd*dt;e.hit=Math.max(0,e.hit-dt);e.wob+=dt*6;
-    if(l<e.r+P.r&&P.inv<=0){P.hp-=e.dmg;P.inv=0.6;shake=8;burst(P.x,P.y,'#fff',6);if(P.hp<=0)die()}}
+    if(l<e.r+P.r&&P.inv<=0){P.hp-=e.dmg;P.inv=0.6;shake=8;try{TG&&TG.HapticFeedback.impactOccurred('heavy')}catch(_){};burst(P.x,P.y,'#fff',6);if(P.hp<=0)die()}}
   // separation
   for(let i=0;i<enemies.length;i++)for(let j=i+1;j<Math.min(enemies.length,i+12);j++){const a=enemies[i],b=enemies[j];
     const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),m=a.r+b.r;if(d>0&&d<m){const p=(m-d)/2/d;a.x-=dx*p;a.y-=dy*p;b.x+=dx*p;b.y+=dy*p}}
@@ -272,6 +273,7 @@ function toast(s){const el=$('toast');el.textContent=s;el.classList.add('show');
 
 // ---------- screens ----------
 function levelUp(){
+  try{TG&&TG.HapticFeedback.notificationOccurred('success')}catch(_){};
   state='lvlup';const pool=UPG.slice().sort(()=>Math.random()-.5).slice(0,3);
   const box=$('cards');box.innerHTML='';
   pool.forEach(u=>{const c=document.createElement('div');c.className='card';c.innerHTML=`<div class="ic">${u.ic}</div><div><b>${u.n}</b><span>${u.d}</span></div>`;
@@ -293,7 +295,8 @@ $('playBtn').onclick=()=>{reset();$('menu').classList.remove('show');state='play
 reset();requestAnimationFrame(frame);
 if(DEMO){setTimeout(()=>{$('playBtn').style.transform='scale(1.06)'},1200);setTimeout(()=>$('playBtn').click(),2000)}
 // Telegram Mini App hook (works when opened inside Telegram)
-if(window.Telegram&&Telegram.WebApp){Telegram.WebApp.ready();Telegram.WebApp.expand()}
+const TG=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData?Telegram.WebApp:null;
+if(TG){try{TG.ready();TG.expand();TG.disableVerticalSwipes&&TG.disableVerticalSwipes();TG.setHeaderColor&&TG.setHeaderColor('#07060f');TG.setBackgroundColor&&TG.setBackgroundColor('#07060f');TG.onEvent&&TG.onEvent('viewportChanged',resize)}catch(e){}}
 </script>
 </body>
 </html>
